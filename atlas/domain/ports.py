@@ -12,7 +12,6 @@ from atlas.domain.models import (
     Cost,
     GuardrailFinding,
     Span,
-    Task,
     Trace,
     Verdict,
 )

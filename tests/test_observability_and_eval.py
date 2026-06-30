@@ -42,7 +42,13 @@ def test_groundedness_overlap():
 def test_evaluator_grounded_true():
     trace = Trace(
         answer="Acme has the best on-time rate on the Toronto Detroit lane",
-        citations=[Citation(source_id="sql", source_type="sql", snippet="Acme on-time rate Toronto Detroit lane best")],
+        citations=[
+            Citation(
+                source_id="sql",
+                source_type="sql",
+                snippet="Acme on-time rate Toronto Detroit lane best",
+            )
+        ],
     )
     v = GroundednessEvaluator(threshold=0.3).evaluate(trace)
     assert v.grounded

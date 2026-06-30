@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -18,7 +18,7 @@ def _new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
 
 
-class Route(str, Enum):
+class Route(StrEnum):
     """Which retrieval path(s) the orchestrator chose for a task."""
 
     DOCS = "docs"
@@ -26,7 +26,7 @@ class Route(str, Enum):
     BOTH = "both"
 
 
-class RiskLevel(str, Enum):
+class RiskLevel(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"

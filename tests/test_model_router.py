@@ -1,3 +1,5 @@
+import pytest
+
 from atlas.domain.model_router import ModelPolicy, ModelRouter
 from atlas.domain.models import Cost
 from atlas.domain.ports import LLMResult
@@ -61,8 +63,5 @@ def test_fallback_executes_on_failure():
 def test_all_fail_raises():
     llm = _FlakyLLM(fail={"strong", "cheap"})
     router = ModelRouter(llm, _policy())
-    try:
+    with pytest.raises(RuntimeError, match="all models failed"):
         router.complete_with_fallback("p", step="synthesis", query="q")
-        assert False, "expected failure"
-    except RuntimeError as e:
-        assert "all models failed" in str(e)
