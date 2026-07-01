@@ -1,0 +1,19 @@
+services:
+  atlas-gateway:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    image: atlas-ai-platform:0.1.0
+    ports:
+      - "8000:8000"
+    environment:
+      # Defaults to the deterministic offline stub. To use OpenAI, set
+      # ATLAS_LLM_PROVIDER=openai and pass ATLAS_OPENAI_API_KEY.
+      ATLAS_LLM_PROVIDER: ${ATLAS_LLM_PROVIDER:-stub}
+      ATLAS_OPENAI_API_KEY: ${ATLAS_OPENAI_API_KEY:-}
+      ATLAS_API_KEY: ${ATLAS_API_KEY:-atlas-dev-key}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
