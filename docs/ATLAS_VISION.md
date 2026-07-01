@@ -41,6 +41,8 @@ metrics); CLI; freight-ops workload; labeled eval with real receipts; Docker + C
 | **Microservice split** (router/retrieval/eval/gateway) | P1 is a modular monolith by design (ADR-0002) | every port becomes a network boundary; models are the wire contract |
 | **Kafka** event backbone (async task ingestion, audit stream) | P1 is synchronous request/response | gateway driving adapter → producer; a consumer driving adapter |
 | **Ray** for distributed/parallel agent + batch eval execution | P1 runs in one process | orchestrator execution strategy; workload fan-out |
+| **Celery** async task queue (long-running workflows, retries, scheduling) | P1 executes tasks inline in the request | gateway → task queue; a worker driving adapter consumes the same orchestrator |
+| **MLflow** experiment/prompt/model registry + A/B and eval tracking | P1 versions prompts in code and writes eval receipts to JSON | `Evaluator` + a prompt-registry port → MLflow tracking adapter |
 | **Qdrant** vector store | P1 uses in-process embeddings over a small corpus | `Retriever` (`DenseRetriever`) — swap the vector backend |
 | **Neo4j** knowledge graph retrieval | not needed for the P1 corpus | `Retriever` port — a `GraphRetriever` adapter |
 | **Multi-tenancy** (tenant isolation, per-tenant keys/config/data) | P1 is single-tenant with one API key | gateway auth (`_role_for_key` → tenant registry) + config + data-path scoping |
