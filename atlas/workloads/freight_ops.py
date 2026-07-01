@@ -13,16 +13,19 @@ import re
 from atlas.domain.models import Citation, Route
 from atlas.domain.ports import Retriever
 
-# Signals that the question wants warehouse numbers vs policy text.
+# Strong numeric signals: an aggregate/ranking question that only the warehouse
+# can answer. These are the phrases that genuinely need SQL.
 _DATA_TERMS = re.compile(
-    r"\b(rate|on[- ]?time|carrier|lane|cost|cheapest|fastest|transit|average|avg|"
-    r"best|worst|most|count|how many|miles|distance|shipments?)\b",
+    r"\b(on[- ]?time rate|cheapest|fastest|average|avg|how many|count|best on|"
+    r"worst|most shipments?|cost per|per shipment|by carrier|which carrier)\b",
     re.IGNORECASE,
 )
+# Policy / definition / rule signals: answerable only from the doc corpus.
 _DOCS_TERMS = re.compile(
-    r"\b(policy|policies|rule|rules|definition|define|require|requirement|allowed|"
-    r"detention|demurrage|claim|claims|compliance|scorecard|surcharge|hazmat|"
-    r"accessorial|procedure|standard)\b",
+    r"\b(policy|policies|rule|rules|definition|defined?|require[ds]?|requirement|"
+    r"allowed|documentation|documents?|detention|demurrage|claim|claims|compliance|"
+    r"scorecard|surcharge|hazmat|accessorial|procedure|standard|standards|"
+    r"threshold|rating|methodology|how is|how are|how long)\b",
     re.IGNORECASE,
 )
 

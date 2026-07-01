@@ -37,6 +37,19 @@ def test_pii_redaction():
     assert "[REDACTED_EMAIL]" in out
 
 
+def test_cc_redaction_real_card():
+    out, n = redact_pii("card 4111 1111 1111 1111 on file")
+    assert n == 1
+    assert "[REDACTED_CC]" in out
+
+
+def test_cc_does_not_flag_decimals():
+    # A 16-digit decimal tail (e.g. a float on_time_rate) must NOT be treated as a card.
+    out, n = redact_pii("on_time_rate is 0.8333333333333334 for the carrier")
+    assert n == 0
+    assert "0.8333333333333334" in out
+
+
 def test_secret_scrub():
     out, n = scrub_secrets("here is the key sk-abcdefghijklmnopqrstuvwxyz123456")
     assert n == 1

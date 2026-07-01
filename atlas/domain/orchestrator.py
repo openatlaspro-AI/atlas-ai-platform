@@ -86,77 +86,84 @@ class Orchestrator:
                     "Request blocked by input guardrails (possible prompt injection)."
                 )
                 trace.error = "blocked_by_input_guardrail"
-                return self._finalize(trace, tree)
+                blocked = True
+            else:
+                blocked = False
 
-            # 2. Classify route.
-            with tree.span("route.classify", root.span_id) as cs:
-                route = self._workload.classify(safe_query)
-                trace.route = route
-                cs.set("route", route.value)
-            trace.steps.append(AgentStep(name="route.classify", detail=route.value))
-
-            # 3. Retrieve evidence.
-            with tree.span("workload.gather", root.span_id) as gs:
-                citations = self._workload.gather(safe_query, route, k=self._k)
-                gs.set("n_citations", len(citations))
-            trace.citations = citations
-            trace.steps.append(
-                AgentStep(name="workload.gather", detail=f"{len(citations)} citations")
-            )
-
-            # 4. Synthesize with critic + retry loop.
-            answer = ""
-            grounded = False
-            attempt = 0
-            while True:
-                with tree.span(f"synthesize.attempt.{attempt}", root.span_id) as ss:
-                    prompt = _build_synth_prompt(safe_query, citations)
-                    result, decision, tried = self._router.complete_with_fallback(
-                        prompt, step="synthesis", query=safe_query, system=_SYNTH_SYSTEM
-                    )
-                    answer = result.text
-                    trace.model_used = decision.model
-                    trace.model_reason = decision.reason
-                    ss.set("model", decision.model)
-                    ss.set("models_tried", tried)
-                    ss.add_cost(result.cost)
-
-                # Critic checks groundedness of THIS answer against evidence.
-                with tree.span(f"critic.attempt.{attempt}", root.span_id) as cr:
-                    interim = trace.model_copy(update={"answer": answer})
-                    verdict = self._evaluator.evaluate(interim)
-                    grounded = verdict.grounded
-                    cr.set("grounded", grounded)
-                    cr.set("groundedness_score", verdict.groundedness_score)
-                trace.steps.append(
-                    AgentStep(
-                        name=f"critic.attempt.{attempt}",
-                        detail=f"grounded={grounded} score={verdict.groundedness_score}",
-                    )
-                )
-
-                if grounded or attempt >= self._max_retries:
-                    break
-                attempt += 1
-
-            trace.answer = answer
-            trace.grounded = grounded
-            trace.retries = attempt
-            if not grounded:
-                trace.answer = (
-                    answer + "\n\n[low-confidence: answer not fully grounded in evidence]"
-                )
-
-            # 5. Output guardrails.
-            with tree.span("guardrail.output", root.span_id):
-                scrubbed, out_finding = self._guardrails.check_output(trace.answer)
-                trace.answer = scrubbed
-                trace.output_guardrail = out_finding
-            trace.steps.append(
-                AgentStep(name="guardrail.output", detail=f"redactions={out_finding.redactions}")
-            )
+            if not blocked:
+                self._handle(task, trace, tree, root, safe_query)
 
         return self._finalize(trace, tree)
+
+    def _handle(self, task, trace, tree, root, safe_query) -> None:
+        """Route -> gather -> synth/critic retry -> output guard. Inside root span."""
+        # 2. Classify route.
+        with tree.span("route.classify", root.span_id) as cs:
+            route = self._workload.classify(safe_query)
+            trace.route = route
+            cs.set("route", route.value)
+        trace.steps.append(AgentStep(name="route.classify", detail=route.value))
+
+        # 3. Retrieve evidence.
+        with tree.span("workload.gather", root.span_id) as gs:
+            citations = self._workload.gather(safe_query, route, k=self._k)
+            gs.set("n_citations", len(citations))
+        trace.citations = citations
+        trace.steps.append(
+            AgentStep(name="workload.gather", detail=f"{len(citations)} citations")
+        )
+
+        # 4. Synthesize with critic + retry loop.
+        answer = ""
+        grounded = False
+        attempt = 0
+        while True:
+            with tree.span(f"synthesize.attempt.{attempt}", root.span_id) as ss:
+                prompt = _build_synth_prompt(safe_query, citations)
+                result, decision, tried = self._router.complete_with_fallback(
+                    prompt, step="synthesis", query=safe_query, system=_SYNTH_SYSTEM
+                )
+                answer = result.text
+                trace.model_used = decision.model
+                trace.model_reason = decision.reason
+                ss.set("model", decision.model)
+                ss.set("models_tried", tried)
+                ss.add_cost(result.cost)
+
+            # Critic checks groundedness of THIS answer against evidence.
+            with tree.span(f"critic.attempt.{attempt}", root.span_id) as cr:
+                interim = trace.model_copy(update={"answer": answer})
+                verdict = self._evaluator.evaluate(interim)
+                grounded = verdict.grounded
+                cr.set("grounded", grounded)
+                cr.set("groundedness_score", verdict.groundedness_score)
+            trace.steps.append(
+                AgentStep(
+                    name=f"critic.attempt.{attempt}",
+                    detail=f"grounded={grounded} score={verdict.groundedness_score}",
+                )
+            )
+
+            if grounded or attempt >= self._max_retries:
+                break
+            attempt += 1
+
+        trace.answer = answer
+        trace.grounded = grounded
+        trace.retries = attempt
+        if not grounded:
+            trace.answer = (
+                answer + "\n\n[low-confidence: answer not fully grounded in evidence]"
+            )
+
+        # 5. Output guardrails.
+        with tree.span("guardrail.output", root.span_id):
+            scrubbed, out_finding = self._guardrails.check_output(trace.answer)
+            trace.answer = scrubbed
+            trace.output_guardrail = out_finding
+        trace.steps.append(
+            AgentStep(name="guardrail.output", detail=f"redactions={out_finding.redactions}")
+        )
 
     def _finalize(self, trace: Trace, tree: SpanTree) -> Trace:
         trace.spans = tree.export()
